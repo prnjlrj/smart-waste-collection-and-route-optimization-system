@@ -1,0 +1,1488 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Smart Waste Dashboard</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600;700;800&display=swap" rel="stylesheet">
+
+    <!-- Leaflet Maps CSS & JS -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+        integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="" />
+    <link rel="stylesheet" href="https://unpkg.com/leaflet-routing-machine@3.2.12/dist/leaflet-routing-machine.css" />
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+        integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+    <script src="https://unpkg.com/leaflet-routing-machine@3.2.12/dist/leaflet-routing-machine.js"></script>
+
+    <style>
+        body {
+            font-family: 'Outfit', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+            margin: 0;
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            background: linear-gradient(135deg, #0d061f, #14083a, #0d061f);
+            background-size: 400% 400%;
+            animation: flow 15s ease infinite;
+            color: white;
+            min-height: 100vh;
+            overflow-x: hidden;
+        }
+
+        @keyframes flow {
+            0% {
+                background-position: 0% 50%;
+            }
+
+            50% {
+                background-position: 100% 50%;
+            }
+
+            100% {
+                background-position: 0% 50%;
+            }
+        }
+
+        h1 {
+            color: #ffffff;
+            margin-bottom: 5px;
+            z-index: 10;
+            text-shadow: 0 4px 20px rgba(0, 0, 0, 0.5);
+            font-weight: 500;
+            letter-spacing: 1px;
+            font-size: 40px;
+        }
+
+        .container {
+            width: 100%;
+            max-width: 1600px;
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+            gap: 20px;
+            margin-bottom: 30px;
+            z-index: 10;
+        }
+
+        .main-layout {
+            display: flex;
+            flex-direction: row;
+            gap: 30px;
+            width: 100%;
+            max-width: 1600px;
+            z-index: 10;
+            align-items: flex-start;
+        }
+
+        .map-section {
+            flex: 1;
+            border-radius: 32px;
+            overflow: hidden;
+            border: 1px solid rgba(255, 255, 255, 0.05);
+            box-shadow: 0 -10px 100px 10px rgba(78, 99, 255, 0.15), 0 0 10px 0 rgba(0, 0, 0, 0.5);
+            background: #0a0e17;
+            height: 600px;
+        }
+
+        #map {
+            width: 100%;
+            height: 100%;
+        }
+
+        /* Leaflet popup dark mode overrides */
+        .leaflet-popup-content-wrapper {
+            background: #0a0e17;
+            color: white;
+            border: 1px solid rgba(255, 255, 255, 0.15);
+            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.5);
+            font-family: 'Outfit', sans-serif;
+        }
+
+        .leaflet-popup-tip {
+            background: #0a0e17;
+        }
+
+        .leaflet-routing-container {
+            background-color: rgba(10, 14, 23, 0.9) !important;
+            color: white !important;
+            display: none;
+            /* Hidden to save UI space, line is drawn visually */
+        }
+
+        /* Hide Leaflet Watermark & Attribution */
+        .leaflet-control-attribution {
+            display: none !important;
+        }
+
+        .card {
+            background: #0a0e17;
+            border: 1px solid rgba(255, 255, 255, 0.05);
+            border-radius: 32px;
+            box-shadow: 0 -10px 100px 10px rgba(78, 99, 255, 0.15), 0 0 10px 0 rgba(0, 0, 0, 0.5);
+            text-align: center;
+            position: relative;
+            min-height: 250px;
+            /* Increased height for better proportions */
+            transform-style: preserve-3d;
+            transform: perspective(1000px) rotateX(calc(var(--rx, 0) * 1deg)) rotateY(calc(var(--ry, 0) * 1deg)) translateY(calc(var(--ty, 0) * 1px));
+            transition: transform 0.1s ease-out;
+        }
+
+        /* 3D Premium GradientCard Layers */
+        .layer {
+            position: absolute;
+            inset: 0;
+            border-radius: inherit;
+            pointer-events: none;
+            overflow: hidden;
+        }
+
+        .noise-texture {
+            opacity: 0.3;
+            mix-blend-mode: overlay;
+            z-index: 1;
+            background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.65' numOctaves='5' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)'/%3E%3C/svg%3E");
+        }
+
+        .smudge-texture {
+            opacity: 0.1;
+            mix-blend-mode: soft-light;
+            z-index: 2;
+            background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 400 400' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='smudge'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.01' numOctaves='3' seed='5' stitchTiles='stitch'/%3E%3CfeGaussianBlur stdDeviation='10'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23smudge)'/%3E%3C/svg%3E");
+            backdrop-filter: blur(1px);
+        }
+
+        .bottom-glow {
+            z-index: 3;
+            bottom: 0;
+            top: 30%;
+            background: radial-gradient(ellipse at bottom right, rgba(172, 92, 255, 0.4) -10%, transparent 70%),
+                radial-gradient(ellipse at bottom left, rgba(56, 189, 248, 0.4) -10%, transparent 70%),
+                radial-gradient(circle at bottom center, rgba(161, 58, 229, 0.5) -20%, transparent 60%);
+            filter: blur(40px);
+            opacity: 0.7;
+            transition: opacity 0.4s;
+        }
+
+        .card:hover .bottom-glow {
+            opacity: 0.9;
+        }
+
+        .border-glow-line {
+            z-index: 4;
+            top: auto;
+            bottom: 0;
+            left: 0;
+            right: 0;
+            height: 2px;
+            background: linear-gradient(90deg, rgba(255, 255, 255, 0.05) 0%, rgba(255, 255, 255, 0.7) 50%, rgba(255, 255, 255, 0.05) 100%);
+            box-shadow: 0 0 15px 3px rgba(172, 92, 255, 0.6), 0 0 25px 5px rgba(138, 58, 185, 0.4), 0 0 35px 7px rgba(56, 189, 248, 0.3);
+            opacity: 0.8;
+            transition: opacity 0.4s, box-shadow 0.4s;
+        }
+
+        .card:hover .border-glow-line {
+            box-shadow: 0 0 20px 4px rgba(172, 92, 255, 0.9), 0 0 30px 6px rgba(138, 58, 185, 0.7), 0 0 40px 8px rgba(56, 189, 248, 0.6);
+            opacity: 1;
+        }
+
+        .glass-reflection {
+            z-index: 5;
+            background: linear-gradient(135deg, rgba(255, 255, 255, 0.08) 0%, rgba(255, 255, 255, 0) 40%, rgba(255, 255, 255, 0) 80%, rgba(255, 255, 255, 0.05) 100%);
+            backdrop-filter: blur(2px);
+            opacity: 0.5;
+            transition: opacity 0.4s;
+        }
+
+        .card:hover .glass-reflection {
+            opacity: 0.7;
+        }
+
+        .card-content {
+            position: relative;
+            z-index: 10;
+            padding: 30px;
+            height: 100%;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+        }
+
+        /* Value & Label depth */
+        .card:hover .value,
+        .card:hover .label {
+            transform: translateZ(20px);
+        }
+
+        .value,
+        .label {
+            transition: transform 0.2s ease-out;
+            display: block;
+        }
+
+        .label {
+            font-size: 13px;
+            text-transform: uppercase;
+            color: #B19EEF;
+            font-weight: 700;
+            margin-bottom: 15px;
+            letter-spacing: 1.5px;
+            opacity: 0.9;
+        }
+
+        .value {
+            font-size: 38px;
+            font-weight: bold;
+            color: #fff;
+            text-shadow: 0 0 15px rgba(255, 255, 255, 0.3);
+        }
+
+        /* Liquid Ether Background Orbs */
+        .ether-orb {
+            position: fixed;
+            border-radius: 50%;
+            filter: blur(90px);
+            z-index: 0;
+            pointer-events: none;
+            opacity: 0.6;
+            animation: floatOrb 12s infinite alternate cubic-bezier(0.45, 0.05, 0.55, 0.95);
+        }
+
+        .orb-1 {
+            width: 500px;
+            height: 500px;
+            background: #5227FF;
+            top: -10%;
+            left: -10%;
+            animation-delay: 0s;
+        }
+
+        .orb-2 {
+            width: 600px;
+            height: 600px;
+            background: #FF9FFC;
+            bottom: -15%;
+            right: -10%;
+            animation-delay: -3s;
+        }
+
+        .orb-3 {
+            width: 400px;
+            height: 400px;
+            background: #B19EEF;
+            top: 30%;
+            right: 30%;
+            animation-delay: -6s;
+        }
+
+        @keyframes floatOrb {
+            0% {
+                transform: translate(0, 0) scale(1) rotate(0deg);
+            }
+
+            50% {
+                transform: translate(50px, 30px) scale(1.1) rotate(10deg);
+            }
+
+            100% {
+                transform: translate(-30px, 80px) scale(0.9) rotate(-10deg);
+            }
+        }
+
+        /* Interactive Liquid Mouse Glow */
+        #glow {
+            position: fixed;
+            width: 400px;
+            height: 400px;
+            background: radial-gradient(circle, rgba(177, 158, 239, 0.4) 0%, rgba(82, 39, 255, 0.2) 40%, rgba(255, 255, 255, 0) 70%);
+            border-radius: 50%;
+            pointer-events: none;
+            transform: translate(-50%, -50%);
+            z-index: 1;
+            mix-blend-mode: screen;
+            transition: width 0.3s, height 0.3s;
+        }
+
+        /* Nav & Menus */
+        .top-nav {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            z-index: 1000;
+            display: flex;
+            gap: 15px;
+        }
+
+        .profile-btn {
+            background: rgba(10, 14, 23, 0.8);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            color: white;
+            padding: 10px 20px;
+            border-radius: 20px;
+            font-family: 'Outfit';
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            backdrop-filter: blur(10px);
+            transition: 0.3s;
+        }
+
+        .profile-btn:hover {
+            background: rgba(82, 39, 255, 0.4);
+            border-color: rgba(177, 158, 239, 0.5);
+        }
+
+        .dropdown-menu {
+            display: none;
+            position: absolute;
+            top: 50px;
+            left: 0;
+            background: rgba(10, 14, 23, 0.95);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 12px;
+            flex-direction: column;
+            overflow: hidden;
+            backdrop-filter: blur(20px);
+        }
+
+        .dropdown-menu.active {
+            display: flex;
+            z-index: 2000;
+        }
+
+        .dropdown-menu button {
+            background: transparent;
+            border: none;
+            color: white;
+            padding: 15px 25px;
+            text-align: left;
+            cursor: pointer;
+            font-family: 'Outfit';
+            transition: 0.2s;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+            white-space: nowrap;
+        }
+
+        .dropdown-menu button:hover {
+            background: rgba(255, 255, 255, 0.1);
+        }
+
+        .dropdown-menu button.danger:hover {
+            background: rgba(255, 77, 77, 0.2);
+            color: #ff4d4d;
+        }
+
+        .modal {
+            display: none;
+            position: fixed;
+            inset: 0;
+            background: rgba(0, 0, 0, 0.8);
+            z-index: 3000;
+            justify-content: center;
+            align-items: center;
+            backdrop-filter: blur(5px);
+        }
+
+        .modal.active {
+            display: flex;
+        }
+
+        .modal-content {
+            background: #0a0e17;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            padding: 30px;
+            border-radius: 24px;
+            width: 400px;
+            box-shadow: 0 10px 50px rgba(82, 39, 255, 0.2);
+        }
+
+        .modal input {
+            width: calc(100% - 30px);
+            background: rgba(0, 0, 0, 0.5);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            color: white;
+            padding: 12px 15px;
+            margin-bottom: 15px;
+            border-radius: 8px;
+            font-family: 'Outfit';
+            outline: none;
+        }
+
+        .modal input:focus {
+            border-color: #B19EEF;
+        }
+
+        .btn-group {
+            display: flex;
+            justify-content: flex-end;
+            gap: 10px;
+            margin-top: 20px;
+        }
+
+        .btn-primary,
+        .btn-secondary {
+            padding: 10px 20px;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            font-family: 'Outfit';
+            font-weight: bold;
+        }
+
+        .btn-primary {
+            background: linear-gradient(90deg, #c084fc, #5227FF);
+            color: white;
+        }
+
+        .btn-secondary {
+            background: rgba(255, 255, 255, 0.1);
+            color: white;
+        }
+
+        .bin-sidebar {
+            width: 250px;
+            background: rgba(10, 14, 23, 0.6);
+            border: 1px solid rgba(255, 255, 255, 0.05);
+            border-radius: 32px;
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            overflow-y: auto;
+            backdrop-filter: blur(10px);
+            height: calc(80vh - 40px);
+        }
+
+        .bin-item {
+            background: rgba(255, 255, 255, 0.03);
+            border: 1px solid rgba(255, 255, 255, 0.05);
+            padding: 15px;
+            border-radius: 16px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            cursor: pointer;
+            transition: 0.2s;
+        }
+
+        .bin-item:hover {
+            background: rgba(255, 255, 255, 0.08);
+        }
+
+        .bin-item.active-selection {
+            border-color: #5227FF;
+            background: rgba(82, 39, 255, 0.1);
+        }
+
+        .bin-info h4 {
+            margin: 0 0 5px 0;
+            font-size: 16px;
+            font-weight: 600;
+        }
+
+        .bin-info p {
+            margin: 0;
+            font-size: 11px;
+            opacity: 0.6;
+        }
+
+        /* Custom Toggle Switch */
+        .switch {
+            position: relative;
+            display: inline-block;
+            width: 40px;
+            height: 20px;
+        }
+
+        .switch input {
+            opacity: 0;
+            width: 0;
+            height: 0;
+        }
+
+        .slider {
+            position: absolute;
+            cursor: pointer;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background-color: rgba(255, 255, 255, 0.1);
+            transition: .4s;
+            border-radius: 34px;
+        }
+
+        .slider:before {
+            position: absolute;
+            content: "";
+            height: 14px;
+            width: 14px;
+            left: 3px;
+            bottom: 3px;
+            background-color: white;
+            transition: .4s;
+            border-radius: 50%;
+        }
+
+        input:checked+.slider {
+            background-color: #4ade80;
+        }
+
+        input:checked+.slider:before {
+            transform: translateX(20px);
+        }
+    </style>
+</head>
+
+<body>
+
+    <!-- Top Nav Profile -->
+    <div class="top-nav">
+        <div style="position: relative;">
+            <button class="profile-btn" onclick="document.getElementById('profileDropdown').classList.toggle('active')">
+                <span style="font-size: 20px;">👤</span> Profile ▾
+            </button>
+            <div id="profileDropdown" class="dropdown-menu">
+                <button onclick="window.openAddBinModal()">➕ Add New Bin</button>
+                <button onclick="window.openAllUsersModal()">👥 See All Users</button>
+                <button class="danger" onclick="window.deleteCurrentBin()">🗑️ Delete Current Bin</button>
+            </div>
+        </div>
+        <button class="profile-btn" style="background: rgba(138, 58, 185, 0.4); border-color: rgba(177, 158, 239, 0.6);"
+            onclick="window.openAddUserModal()">
+            <span style="font-size: 20px;">➕</span> Add Users
+        </button>
+    </div>
+
+    <!-- Add User Modal -->
+    <div id="addUserModal" class="modal">
+        <div class="modal-content" style="width: 450px;">
+            <h2 style="margin-top:0; text-align: center;">Register New User</h2>
+            <p style="opacity:0.7; font-size:14px; margin-bottom:20px; text-align: center;">Register a resident for
+                Smart Waste access.</p>
+
+            <label style="font-size:12px; color:#B19EEF; font-weight:bold;">USER NAME</label>
+            <input type="text" id="newUserName" placeholder="e.g. John Doe">
+
+            <label style="font-size:12px; color:#B19EEF; font-weight:bold;">FLAT / HOUSE NUMBER</label>
+            <input type="text" id="newUserFlat" placeholder="e.g. A-402">
+
+            <label style="font-size:12px; color:#B19EEF; font-weight:bold;">ASSIGNED USER ID</label>
+            <input type="text" id="newUserId" disabled
+                style="background: rgba(74, 222, 128, 0.1); color: #4ade80; font-weight: bold; font-size: 18px; text-align: center;">
+
+            <div id="cameraStatusArea"
+                style="text-align: center; margin: 15px 0; padding: 15px; border-radius: 8px; background: rgba(0,0,0,0.4); border: 1px dashed rgba(255,255,255,0.2);">
+                <p id="camStatusText" style="margin: 0; font-size: 14px; color: #cbd5e1;">Awaiting Image Capture...</p>
+                <img id="capturedImagePreview" src=""
+                    style="display: none; width: 120px; height: 120px; object-fit: cover; border-radius: 50%; margin: 10px auto; border: 2px solid #5227FF;">
+                <video id="laptopCameraVideo" autoplay playsinline
+                    style="display: none; width: 160px; height: 120px; object-fit: cover; margin: 10px auto; border: 2px solid #5227FF; border-radius: 8px;"></video>
+                <canvas id="laptopCameraCanvas" style="display: none;"></canvas>
+            </div>
+
+            <div style="display: flex; flex-direction: column; gap: 10px; align-items: center;">
+                <button id="btnTakeImg" class="btn-primary"
+                    style="background: linear-gradient(90deg, #38bdf8, #5227FF); width: 100%; padding: 15px; font-size: 16px;"
+                    onclick="window.requestCameraCapture()">Take User Image</button>
+                <button id="btnSnapFallback" class="btn-primary"
+                    style="background: linear-gradient(90deg, #f59e0b, #d97706); width: 100%; padding: 15px; font-size: 16px; display: none;"
+                    onclick="window.snapFallbackImage()">Take Laptop Photo</button>
+                <button id="btnAddUser" class="btn-primary"
+                    style="background: linear-gradient(90deg, #4ade80, #16a34a); width: 100%; padding: 15px; font-size: 16px; display: none;"
+                    onclick="window.submitNewUser()">Add user</button>
+                <button class="btn-secondary" style="width: 100%; padding: 15px;"
+                    onclick="window.closeAddUserModal()">Cancel</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- All Users Modal -->
+    <div id="allUsersModal" class="modal">
+        <div class="modal-content" style="width: 800px; max-height: 80vh; overflow-y: auto;">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px;">
+                <h2 style="margin:0;">Registered Users</h2>
+                <button class="btn-secondary" onclick="window.closeAllUsersModal()">Close</button>
+            </div>
+            <div id="usersGrid"
+                style="display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 15px;">
+                <!-- User cards will populate here -->
+            </div>
+        </div>
+    </div>
+
+    <!-- Add Bin Modal -->
+    <div id="addBinModal" class="modal">
+        <div class="modal-content">
+            <h2 style="margin-top:0;">Register New Bin</h2>
+            <p style="opacity:0.7; font-size:14px; margin-bottom:20px;">Enter the exact coordinates where the new
+                physical bin system will be deployed.</p>
+
+            <label style="font-size:12px; color:#B19EEF; font-weight:bold;">BIN ID / NAME</label>
+            <input type="text" id="newBinId" placeholder="e.g. bin_2">
+
+            <label style="font-size:12px; color:#B19EEF; font-weight:bold;">LATITUDE</label>
+            <input type="number" id="newLat" placeholder="e.g. 12.9738" step="any">
+
+            <label style="font-size:12px; color:#B19EEF; font-weight:bold;">LONGITUDE</label>
+            <input type="number" id="newLng" placeholder="e.g. 79.1584" step="any">
+
+            <div class="btn-group">
+                <button class="btn-secondary" onclick="window.closeAddBinModal()">Cancel</button>
+                <button class="btn-primary" onclick="window.submitNewBin()">Add Bin</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Liquid Ether Background Layers -->
+    <div class="ether-orb orb-1"></div>
+    <div class="ether-orb orb-2"></div>
+    <div class="ether-orb orb-3"></div>
+    <div id="glow"></div>
+
+    <h1 style="text-align:center; padding-top:10px;"><b>Smart Waste Collection and Route Optimization System</b></h1>
+    <h3 id="dashboardTitle"
+        style="text-align:center; color:#B19EEF; margin-top:0px; margin-bottom:20px; font-weight:600;">Data for: BIN 1
+    </h3>
+
+    <!-- Top Section: Data Cards -->
+    <div class="container">
+        <div class="card">
+            <div class="label">Dustbin Fill Level</div>
+            <div id="fillPercent" class="value">--%</div>
+        </div>
+
+        <div class="card">
+            <div class="label">Internal Temperature</div>
+            <div id="temp" class="value">--°C</div>
+        </div>
+
+        <div class="card">
+            <div class="label">Air Quality Index (AQI)</div>
+            <div id="gasStatus" class="value" style="font-size: 24px;">WAITING...</div>
+        </div>
+
+        <div class="card">
+            <div class="label">Bin Status</div>
+            <div id="binStatus" class="value" style="font-size: 24px;">WAITING...</div>
+        </div>
+
+        <div class="card">
+            <div class="label">Waste Height</div>
+            <div id="wasteHeight" class="value">-- cm</div>
+        </div>
+
+        <div class="card">
+            <div class="label">Humidity</div>
+            <div id="humidity" class="value">--%</div>
+        </div>
+
+        <div class="card">
+            <div class="label">LED Indicator</div>
+            <div id="ledState" class="value">WAITING...</div>
+        </div>
+
+        <div class="card">
+            <div class="label">Peltier System</div>
+            <div id="peltierState" class="value" style="font-size: 24px;">WAITING...</div>
+        </div>
+
+
+        <!-- Last Updated Status (Moved slightly or kept within top grid) -->
+        <div
+            style="grid-column: 1 / -1; text-align: center; font-size: 12px; color: rgba(255,255,255,0.4); letter-spacing: 1px;">
+            <span id="syncPulse"
+                style="display: inline-block; width: 8px; height: 8px; background: #4ade80; border-radius: 50%; margin-right: 8px; box-shadow: 0 0 10px #4ade80;"></span>
+            LAST SYNC: <span id="lastUpdated">NEVER</span>
+        </div>
+    </div>
+
+    <!-- Bottom Section: Sidebar + Map -->
+    <div class="main-layout">
+
+        <!-- Far Left: Bin Selection Sidebar -->
+        <div class="bin-sidebar" id="binSidebar">
+            <!-- Populated via JS -->
+            <div style="text-align:center; padding-top: 50px; opacity:0.5;">Loading Bins...</div>
+        </div>
+
+        <!-- Middle/Right: Map -->
+        <div class="map-section">
+            <div id="map"></div>
+        </div>
+    </div> <!-- Close main-layout -->
+
+    <script type="module">
+        // Interactive Mouse Liquid Glow Logic
+        const glow = document.getElementById('glow');
+        let cursorSize = 400;
+
+        window.addEventListener('mousemove', (e) => {
+            glow.animate({
+                left: e.clientX + 'px',
+                top: e.clientY + 'px'
+            }, { duration: 500, fill: "forwards" });
+        });
+
+        window.addEventListener('mousedown', () => {
+            glow.style.width = (cursorSize * 1.5) + 'px';
+            glow.style.height = (cursorSize * 1.5) + 'px';
+            glow.style.background = 'radial-gradient(circle, rgba(255, 159, 252, 0.5) 0%, rgba(82, 39, 255, 0.3) 40%, rgba(255, 255, 255, 0) 70%)';
+        });
+        window.addEventListener('mouseup', () => {
+            glow.style.width = cursorSize + 'px';
+            glow.style.height = cursorSize + 'px';
+            glow.style.background = 'radial-gradient(circle, rgba(177, 158, 239, 0.4) 0%, rgba(82, 39, 255, 0.2) 40%, rgba(255, 255, 255, 0) 70%)';
+        });
+
+        // Spotlight & Framer-Motion 3D effect recreated in Vanilla JS
+        document.querySelectorAll('.card').forEach(card => {
+            const content = card.innerHTML;
+            card.innerHTML = "<div class='layer noise-texture'></div>" +
+                "<div class='layer smudge-texture'></div>" +
+                "<div class='layer glass-reflection'></div>" +
+                "<div class='layer bottom-glow'></div>" +
+                "<div class='layer border-glow-line'></div>" +
+                "<div class='card-content'>" + content + "</div>";
+
+            card.addEventListener('mousemove', e => {
+                const rect = card.getBoundingClientRect();
+                const x = e.clientX - rect.left - rect.width / 2;
+                const y = e.clientY - rect.top - rect.height / 2;
+                const rotateX = -(y / rect.height) * 15;
+                const rotateY = (x / rect.width) * 15;
+
+                card.style.setProperty('--rx', rotateX);
+                card.style.setProperty('--ry', rotateY);
+            });
+
+            card.addEventListener('mouseenter', () => {
+                card.style.setProperty('--ty', -5);
+                card.style.transition = 'transform 0.1s ease-out';
+            });
+
+            card.addEventListener('mouseleave', () => {
+                card.style.setProperty('--rx', 0);
+                card.style.setProperty('--ry', 0);
+                card.style.setProperty('--ty', 0);
+                card.style.transition = 'transform 0.6s cubic-bezier(0.23, 1, 0.32, 1)';
+            });
+        });
+
+        // Importing Firebase SDKs directly into the HTML
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
+        import { getDatabase, ref, onValue, set, update, remove } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-database.js";
+
+        const firebaseConfig = {
+            apiKey: "AIzaSyCbAb1m4bKk6UtWqeUtknDJ8krLKdXJHvk",
+            projectId: "panchayat-6222f",
+            databaseURL: "https://panchayat-6222f-default-rtdb.asia-southeast1.firebasedatabase.app"
+        };
+
+        const app = initializeApp(firebaseConfig);
+        const db = getDatabase(app);
+
+        // Map Setup
+        window.DUSTBIN_LAT = 12.97388550820712;
+        window.DUSTBIN_LNG = 79.15840076170646;
+        window.MUNI_LAT = 12.9184;
+        window.MUNI_LNG = 79.13255;
+
+        let map = L.map('map').setView([window.DUSTBIN_LAT, window.DUSTBIN_LNG], 12);
+
+        L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+            attribution: '&copy; CartoDB',
+            subdomains: 'abcd',
+            maxZoom: 20
+        }).addTo(map);
+
+        L.marker([window.MUNI_LAT, window.MUNI_LNG]).addTo(map).bindPopup('<b>Municipality Office</b><br>Waste Dispatch Center');
+
+        let routingControl = null;
+        let markers = {};
+
+        // App Globals
+        window.currentSelectedBin = "bin_1";
+
+        // Window Functions for UI Elements
+        window.openAddBinModal = () => {
+            document.getElementById('profileDropdown').classList.remove('active');
+            document.getElementById('addBinModal').classList.add('active');
+        };
+        window.closeAddBinModal = () => document.getElementById('addBinModal').classList.remove('active');
+
+        // User Management Window Functions
+        window.openAddUserModal = () => {
+            document.getElementById('profileDropdown').classList.remove('active');
+
+            // Generate a 6-digit random User ID
+            const newId = Math.floor(100000 + Math.random() * 900000);
+            document.getElementById('newUserId').value = newId;
+            document.getElementById('newUserName').value = "";
+            document.getElementById('newUserFlat').value = "";
+
+            // Reset Capture UI
+            document.getElementById('camStatusText').innerText = "Awaiting Image Capture...";
+            document.getElementById('capturedImagePreview').style.display = "none";
+            document.getElementById('capturedImagePreview').src = "";
+            document.getElementById('btnTakeImg').style.display = "block";
+            document.getElementById('btnAddUser').style.display = "none";
+            document.getElementById('btnSnapFallback').style.display = "none";
+            document.getElementById('laptopCameraVideo').style.display = "none";
+            window.latestCapturedImage = null;
+
+            document.getElementById('addUserModal').classList.add('active');
+        };
+        window.closeAddUserModal = () => {
+            if (window.fallbackStream) {
+                window.fallbackStream.getTracks().forEach(track => track.stop());
+                window.fallbackStream = null;
+            }
+            document.getElementById('laptopCameraVideo').style.display = "none";
+            document.getElementById('btnSnapFallback').style.display = "none";
+            document.getElementById('addUserModal').classList.remove('active');
+        };
+
+        window.openAllUsersModal = () => {
+            document.getElementById('profileDropdown').classList.remove('active');
+            document.getElementById('allUsersModal').classList.add('active');
+            window.renderAllUsers();
+        };
+        window.closeAllUsersModal = () => document.getElementById('allUsersModal').classList.remove('active');
+
+        // Trigger ESP32 Camera
+        window.requestCameraCapture = () => {
+            const statusEl = document.getElementById('camStatusText');
+            statusEl.innerText = "⏳ Requesting Capture (ESP32 is processing...)";
+            statusEl.style.color = "#facc15";
+
+            // Write flag to RTDB
+            set(ref(db, "camera/capture_request"), true).then(() => {
+                let isResolved = false;
+                let unsubscribe;
+
+                const fallbackTimeout = setTimeout(() => {
+                    if (!isResolved) {
+                        isResolved = true;
+                        if (unsubscribe) unsubscribe();
+                        statusEl.innerText = "⚠️ ESP32 Offline/Timeout. Routing to laptop camera...";
+                        statusEl.style.color = "#fbbf24";
+                        set(ref(db, "camera/latest_image"), "WAITING"); // Reset
+                        set(ref(db, "camera/capture_request"), false);
+                        
+                        setTimeout(() => {
+                            window.openFallbackCamera();
+                        }, 1000);
+                    }
+                }, 7000);
+
+                // Listen for latest_image once it's uploaded
+                const imageRef = ref(db, "camera/latest_image");
+                unsubscribe = onValue(imageRef, (snapshot) => {
+                    const imgData = snapshot.val();
+                    if (imgData && imgData !== "WAITING") {
+                        if (isResolved) return;
+                        isResolved = true;
+                        clearTimeout(fallbackTimeout);
+
+                        if (imgData === "SIMULATE") {
+                            // Hardware Bypass: Render a Dummy Profile Image
+                            window.latestCapturedImage = "SIMULATED_DUMMY";
+                            document.getElementById('capturedImagePreview').src = "https://cdn-icons-png.flaticon.com/512/3135/3135715.png";
+                            document.getElementById('capturedImagePreview').style.display = "block";
+
+                            statusEl.innerText = "✅ Simulated Capture (Hardware Offline)";
+                            statusEl.style.color = "#4ade80";
+
+                            document.getElementById('btnTakeImg').style.display = "none";
+                            document.getElementById('btnAddUser').style.display = "block";
+
+                        } else if (imgData === "ERROR") {
+                            // Camera Capture Failed mechanically on the ESP32
+                            statusEl.innerText = "❌ Capture Failed. Routing to laptop camera...";
+                            statusEl.style.color = "#fbbf24";
+                            window.latestCapturedImage = null;
+                            setTimeout(() => {
+                                window.openFallbackCamera();
+                            }, 1000);
+                        } else {
+                            // Image arrived successfully
+                            window.latestCapturedImage = imgData;
+                            document.getElementById('capturedImagePreview').src = "data:image/jpeg;base64," + imgData;
+                            document.getElementById('capturedImagePreview').style.display = "block";
+
+                            statusEl.innerText = "✅ Image Captured";
+                            statusEl.style.color = "#4ade80";
+
+                            document.getElementById('btnTakeImg').style.display = "none";
+                            document.getElementById('btnAddUser').style.display = "block";
+                        }
+
+                        // Cleanup this specific listener
+                        set(ref(db, "camera/latest_image"), "WAITING"); // Reset
+                        set(ref(db, "camera/capture_request"), false);
+                        unsubscribe();
+                    }
+                });
+            });
+        };
+
+        window.fallbackStream = null;
+
+        window.openFallbackCamera = () => {
+            const statusEl = document.getElementById('camStatusText');
+            statusEl.innerText = "📷 Laptop Camera Active";
+            statusEl.style.color = "#4ade80";
+
+            document.getElementById('btnTakeImg').style.display = "none";
+            document.getElementById('btnAddUser').style.display = "none";
+            document.getElementById('btnSnapFallback').style.display = "block";
+            document.getElementById('capturedImagePreview').style.display = "none";
+
+            const video = document.getElementById('laptopCameraVideo');
+            video.style.display = 'block';
+
+            navigator.mediaDevices.getUserMedia({ video: true })
+                .then(stream => {
+                    window.fallbackStream = stream;
+                    video.srcObject = stream;
+                })
+                .catch(err => {
+                    console.error("Camera access denied", err);
+                    statusEl.innerText = "❌ Laptop Camera Access Denied!";
+                    statusEl.style.color = "#ef4444";
+                });
+        };
+
+        window.snapFallbackImage = () => {
+            const video = document.getElementById('laptopCameraVideo');
+            const canvas = document.getElementById('laptopCameraCanvas');
+            canvas.width = video.videoWidth;
+            canvas.height = video.videoHeight;
+            const ctx = canvas.getContext('2d');
+            ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+
+            // Get base64 (without data prefix so it matches ESP32 format)
+            const dataUrl = canvas.toDataURL('image/jpeg', 0.8);
+            const base64Str = dataUrl.split(',')[1];
+
+            window.latestCapturedImage = base64Str;
+
+            // Cleanup stream
+            if (window.fallbackStream) {
+                window.fallbackStream.getTracks().forEach(track => track.stop());
+                window.fallbackStream = null;
+            }
+
+            video.style.display = "none";
+            document.getElementById('btnSnapFallback').style.display = "none";
+
+            document.getElementById('capturedImagePreview').src = "data:image/jpeg;base64," + base64Str;
+            document.getElementById('capturedImagePreview').style.display = "block";
+
+            const statusEl = document.getElementById('camStatusText');
+            statusEl.innerText = "✅ Laptop Image Captured";
+            statusEl.style.color = "#4ade80";
+
+            document.getElementById('btnAddUser').style.display = "block";
+        };
+
+        window.submitNewUser = () => {
+            const name = document.getElementById('newUserName').value.trim();
+            const flat = document.getElementById('newUserFlat').value.trim();
+            const id = document.getElementById('newUserId').value;
+
+            if (!name || !flat) return alert("Please enter User Name and Flat Number!");
+            if (!window.latestCapturedImage) return alert("Please capture an image first!");
+
+            const userData = {
+                id: id,
+                name: name,
+                flat: flat,
+                image: window.latestCapturedImage // base64 string
+            };
+
+            set(ref(db, "users/" + id), userData).then(() => {
+                window.closeAddUserModal();
+                alert("User successfully added!");
+            });
+        };
+
+        window.renderAllUsers = () => {
+            onValue(ref(db, "users"), (snapshot) => {
+                const grid = document.getElementById('usersGrid');
+                grid.innerHTML = "";
+                const users = snapshot.val();
+
+                if (!users) {
+                    grid.innerHTML = "<p style='color: white;'>No users registered yet.</p>";
+                    return;
+                }
+
+                Object.values(users).forEach(user => {
+                    let card = document.createElement('div');
+                    card.style.background = "rgba(255,255,255,0.05)";
+                    card.style.border = "1px solid rgba(255,255,255,0.1)";
+                    card.style.padding = "15px";
+                    card.style.borderRadius = "12px";
+                    card.style.textAlign = "center";
+                    card.style.color = "white";
+
+                    card.innerHTML = `
+                        <img src="data:image/jpeg;base64,${user.image}" style="width: 80px; height: 80px; object-fit: cover; border-radius: 50%; border: 2px solid #B19EEF; margin-bottom: 10px;">
+                        <h4 style="margin: 0; font-size: 16px;">${user.name}</h4>
+                        <p style="margin: 5px 0 0; font-size: 12px; color: #cbd5e1;">Flat: ${user.flat}</p>
+                        <p style="margin: 5px 0 0; font-size: 10px; color: #4ade80;">ID: ${user.id}</p>
+                        <button onclick="window.deleteUser('${user.id}')" style="margin-top: 10px; background: rgba(239, 68, 68, 0.2); border: 1px solid rgba(239, 68, 68, 0.5); color: #ef4444; border-radius: 6px; padding: 5px 10px; font-size: 12px; cursor: pointer; transition: 0.2s; width: 100%;" onmouseover="this.style.background='rgba(239, 68, 68, 0.4)'" onmouseout="this.style.background='rgba(239, 68, 68, 0.2)'">🗑️ Delete User</button>
+                    `;
+                    grid.appendChild(card);
+                });
+            }, { onlyOnce: true });
+        };
+
+        window.deleteUser = (userId) => {
+            if (confirm("Are you sure you want to permanently delete this user?")) {
+                remove(ref(db, "users/" + userId)).then(() => {
+                    window.renderAllUsers();
+                });
+            }
+        };
+
+        window.submitNewBin = () => {
+            const idStr = document.getElementById('newBinId').value.trim();
+            const id = idStr ? idStr : "bin_" + Date.now();
+            const lat = parseFloat(document.getElementById('newLat').value);
+            const lng = parseFloat(document.getElementById('newLng').value);
+
+            if (isNaN(lat) || isNaN(lng)) return alert("Please provide valid coordinates.");
+
+            // Save virtual bin config + empty data block to Firebase
+            set(ref(db, "bins/" + id + "/config"), { lat, lng, isActive: true })
+                .then(() => {
+                    set(ref(db, "bins/" + id + "/sensor_data"), {
+                        fill_percent: 0,
+                        temperature_c: "N/A",
+                        humidity_pct: "N/A",
+                        gas_status: "CLEAN",
+                        bin_status: "OK",
+                        led_state: "OFF",
+                        waste_height_cm: 0,
+                        peltier_state: false
+                    });
+
+                    // Switch to new bin and focus map
+                    window.selectBin(id);
+                    if (map) map.flyTo([lat, lng], 15);
+
+                    window.closeAddBinModal();
+                });
+        }
+
+        window.deleteCurrentBin = () => {
+            document.getElementById('profileDropdown').classList.remove('active');
+            if (confirm("Are you sure you want to permanently delete " + window.currentSelectedBin + " from the database?")) {
+                remove(ref(db, "bins/" + window.currentSelectedBin)).then(() => {
+                    // The sidebar will automatically refresh onValue, handled later.
+                    alert("Bin deleted.");
+                });
+            }
+        }
+
+        window.selectBin = (binId) => {
+            window.currentSelectedBin = binId;
+            document.getElementById('dashboardTitle').innerHTML = "Data for: " + binId.replace('_', ' ').toUpperCase();
+
+            // Re-render UI using latest snapshot cache
+            if (window.latestData) renderDashboard(window.latestData);
+        }
+
+        window.toggleBinActiveStatus = (binId, currStatus, e) => {
+            e.stopPropagation();
+            update(ref(db, "bins/" + binId + "/config"), {
+                isActive: !currStatus
+            });
+        }
+
+        window.startCollection = function (tLat, tLng) {
+            // Check if coordinates and map are ready
+            if (!map) return console.error("Map not initialized.");
+
+            // Remove previous routing if it exists
+            if (window.activeRouting) {
+                map.removeControl(window.activeRouting);
+            }
+            if (window.carMarker) {
+                map.removeLayer(window.carMarker);
+            }
+
+            map.closePopup();
+
+            // Create new routing control
+            window.activeRouting = L.Routing.control({
+                waypoints: [
+                    L.latLng(window.MUNI_LAT || 12.9184, window.MUNI_LNG || 79.13255),
+                    L.latLng(tLat, tLng)
+                ],
+                router: L.Routing.osrmv1({
+                    serviceUrl: `https://router.project-osrm.org/route/v1`
+                }),
+                routeWhileDragging: false,
+                addWaypoints: false,
+                fitSelectedRoutes: true,
+                lineOptions: {
+                    styles: [{ color: '#c084fc', opacity: 0.9, weight: 6 }]
+                },
+                show: false
+            }).addTo(map);
+
+            window.activeRouting.on('routesfound', function (e) {
+                const routes = e.routes;
+                const routeCoordinates = routes[0].coordinates;
+
+                const carIcon = L.divIcon({
+                    html: '<div style="font-size: 32px; transform: scaleX(-1); filter: drop-shadow(0 0 5px rgba(82, 39, 255, 0.5));">🚛</div>',
+                    className: 'truck-animation-icon',
+                    iconSize: [32, 32],
+                    iconAnchor: [16, 16]
+                });
+
+                window.carMarker = L.marker([window.MUNI_LAT || 12.9184, window.MUNI_LNG || 79.13255], { icon: carIcon }).addTo(map);
+
+                let i = 0;
+                const totalPoints = routeCoordinates.length;
+
+                function driveCar() {
+                    if (i < totalPoints) {
+                        window.carMarker.setLatLng(routeCoordinates[i]);
+                        i++;
+                        setTimeout(driveCar, 50);
+                    } else {
+                        // Truck has arrived
+                        const destinationPos = routeCoordinates[totalPoints - 1];
+                        const arrivalPopup = L.popup({
+                            closeButton: false,
+                            className: 'collect-success-popup'
+                        })
+                            .setLatLng(destinationPos)
+                            .setContent('<div style="text-align: center; color: #4ade80; font-family: \'Outfit\', sans-serif; font-weight: 800; padding: 10px; font-size: 14px;">✅ Waste Collected</div>')
+                            .openOn(map);
+
+                        // Cleanup after 3.5 seconds
+                        setTimeout(() => {
+                            if (window.activeRouting) map.removeControl(window.activeRouting);
+                            if (window.carMarker) map.removeLayer(window.carMarker);
+                            map.closePopup();
+                        }, 3500);
+                    }
+                }
+                setTimeout(driveCar, 800);
+            });
+        }
+
+        // --- REAL-TIME AQI LOGIC ---
+        window.aqiCache = {};
+
+        async function fetchAQIFromGoogle(binId, lat, lng) {
+            const now = Date.now();
+            const cacheKey = binId;
+            const TWO_MINUTES = 2 * 60 * 1000;
+
+            // Use cache if available and not expired
+            if (window.aqiCache[cacheKey] && (now - window.aqiCache[cacheKey].timestamp < TWO_MINUTES)) {
+                return window.aqiCache[cacheKey].data;
+            }
+
+            try {
+                // Fetching from Open-Meteo Air Quality API (representing "Google" accuracy)
+                const response = await fetch(`https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${lat}&longitude=${lng}&current=us_aqi`);
+                const data = await response.json();
+                const aqiValue = data.current.us_aqi;
+
+                // Cache the result
+                window.aqiCache[cacheKey] = {
+                    timestamp: now,
+                    data: aqiValue
+                };
+                return aqiValue;
+            } catch (error) {
+                console.error("AQI API Error:", error);
+                return null;
+            }
+        }
+
+        // Firebase Sync Overhaul
+        const binsRef = ref(db, 'bins');
+        const oldRef = ref(db, 'sensor_data'); // Graceful fallback listener
+
+        // Auto-migrate original arduino single-node structure to multi-bin structure
+        onValue(oldRef, (snapshot) => {
+            const data = snapshot.val();
+            if (data && Object.keys(data).length > 2) {
+                set(ref(db, "bins/bin_1/sensor_data"), data);
+            }
+        });
+
+        // Listen for all bins updates
+        onValue(binsRef, (snapshot) => {
+            const data = snapshot.val();
+            if (data) {
+                window.latestData = data;
+
+                // Fallback if current bin got deleted
+                if (!data[window.currentSelectedBin]) {
+                    const keys = Object.keys(data);
+                    if (keys.length > 0) window.selectBin(keys[0]);
+                }
+
+                renderDashboard(data);
+            }
+        }, (error) => {
+            console.error("Firebase Connection Error:", error);
+            document.getElementById("lastUpdated").innerText = "CONNECTION ERROR";
+            document.getElementById("syncPulse").style.background = "#ff4d4d";
+        });
+
+        function renderDashboard(binsObj) {
+            // 1. Render Sidebar
+            const sidebar = document.getElementById('binSidebar');
+            sidebar.innerHTML = '';
+
+            // Reinitialize marker pool (cleaning deleted bins)
+            Object.keys(markers).forEach(id => {
+                if (!binsObj[id]) {
+                    map.removeLayer(markers[id]);
+                    delete markers[id];
+                }
+            });
+
+            // If a virtual bin array lacks configs, push defaults
+            let missingConfig = false;
+
+            Object.keys(binsObj).forEach(binId => {
+                const binData = binsObj[binId];
+
+                if (!binData.config) {
+                    if (binId === "bin_1") missingConfig = true;
+                    return;
+                }
+
+                const isActive = binData.config.isActive !== undefined ? binData.config.isActive : true;
+                const statusBadge = isActive ? '<span style="color:#4ade80">● Active</span>' : '<span style="color:gray">○ Inactive</span>';
+
+                // Build sidebar element
+                let div = document.createElement('div');
+                div.className = "bin-item " + (binId === window.currentSelectedBin ? 'active-selection' : '');
+                div.onclick = () => window.selectBin(binId);
+
+                div.innerHTML = "<div class='bin-info'><h4>" + binId.replace('_', ' ').toUpperCase() + "</h4><p>" + statusBadge + " | Lat: " + binData.config.lat.toFixed(3) + "</p></div>" +
+                    "<div onclick='event.stopPropagation()'>" +
+                    "<label class='switch'><input type='checkbox' " + (isActive ? "checked" : "") + " onchange='window.toggleBinActiveStatus(\"" + binId + "\", " + isActive + ", event)'><span class='slider'></span></label></div>";
+                sidebar.appendChild(div);
+
+                // Update Map Marker
+                const lat = binData.config.lat;
+                const lng = binData.config.lng;
+
+                // Robustly parse fill percentage
+                let fill = 0;
+                if (binData.sensor_data && binData.sensor_data.fill_percent !== undefined) {
+                    fill = parseFloat(binData.sensor_data.fill_percent);
+                    if (isNaN(fill)) fill = 0;
+                }
+
+                const binStatusStr = (binData.sensor_data && binData.sensor_data.bin_status) ? String(binData.sensor_data.bin_status) : "";
+
+                if (!markers[binId]) {
+                    markers[binId] = L.marker([lat, lng]).addTo(map).bindPopup("");
+                }
+
+                // Ensure marker hasn't moved
+                markers[binId].setLatLng([lat, lng]);
+                markers[binId].setOpacity(isActive ? 1.0 : 0.5);
+
+                let popupHTML = `<div style="text-align: center; font-family: 'Outfit', sans-serif; color: white;">
+                                    <b style="color: #c084fc; font-size: 16px;">${binId.toUpperCase()}</b><br>
+                                    Status: ${isActive ? fill + "% Filled" : "OFFLINE"}`;
+
+                // Show button only when 100% full
+                if (isActive && fill >= 100) {
+                    popupHTML += `<br><br><button onclick="window.startCollection(${lat}, ${lng})" style="background: linear-gradient(90deg, #c084fc, #5227FF); color: white; border: none; padding: 10px 14px; border-radius: 8px; cursor: pointer; width: 100%; font-family: 'Outfit', sans-serif; font-weight: bold; font-size: 14px; box-shadow: 0 4px 10px rgba(82, 39, 255, 0.4); transition: transform 0.2s;">
+                            Collect Waste
+                        </button></div>`;
+                } else {
+                    popupHTML += `</div>`;
+                }
+
+                markers[binId].setPopupContent(popupHTML);
+            });
+
+            if (missingConfig) {
+                update(ref(db, "bins/bin_1/config"), { lat: 12.9738, lng: 79.1584, isActive: true });
+            }
+
+            // 2. Render Cards for Selected Bin
+            const currentObj = binsObj[window.currentSelectedBin];
+            if (!currentObj || !currentObj.sensor_data) {
+                document.getElementById("fillPercent").innerText = "N/A";
+                return;
+            }
+
+            const data = currentObj.sensor_data;
+            const isCurrentActive = currentObj.config && currentObj.config.isActive !== false;
+
+            if (!isCurrentActive) {
+                document.getElementById("fillPercent").innerText = "OFFLINE";
+                document.getElementById("temp").innerText = "OFFLINE";
+                document.getElementById("humidity").innerText = "OFFLINE";
+                document.getElementById("gasStatus").innerText = "OFFLINE";
+                document.getElementById("binStatus").innerText = "OFFLINE";
+                document.getElementById("wasteHeight").innerText = "OFFLINE";
+                document.getElementById("ledState").innerText = "OFFLINE";
+                document.getElementById("peltierState").innerText = "OFFLINE";
+                return;
+            }
+
+            // Fill
+            document.getElementById("fillPercent").innerText = (data.fill_percent ?? 0) + "%";
+
+            // Dashboard Logic from earlier implementation
+            const tempVal = parseFloat(data.temperature_c);
+            if (!isNaN(tempVal) && tempVal > 0) {
+                document.getElementById("temp").innerText = tempVal.toFixed(1) + "°C";
+                document.getElementById("temp").style.color = "#fff";
+            } else {
+                if (window.fallbackTemp !== undefined) {
+                    document.getElementById("temp").innerText = window.fallbackTemp.toFixed(1) + "°C";
+                    document.getElementById("temp").style.color = "#cbd5e1";
+                } else {
+                    document.getElementById("temp").innerText = "FETCHING API...";
+                    if (!window.isFetchingWeather && currentObj.config) {
+                        window.isFetchingWeather = true;
+                        fetch("https://api.open-meteo.com/v1/forecast?latitude=" + currentObj.config.lat + "&longitude=" + currentObj.config.lng + "&current=temperature_2m,relative_humidity_2m")
+                            .then(res => res.json())
+                            .then(weatherData => {
+                                window.fallbackTemp = weatherData.current.temperature_2m;
+                                window.fallbackHum = weatherData.current.relative_humidity_2m;
+                                document.getElementById("temp").innerText = window.fallbackTemp.toFixed(1) + "°C";
+                                if (!isNaN(window.fallbackHum)) {
+                                    document.getElementById("humidity").innerText = window.fallbackHum.toFixed(1) + "%";
+                                    document.getElementById("humidity").style.color = "#cbd5e1";
+                                }
+                            })
+                            .catch(err => { console.error("API error", err); });
+                    }
+                }
+            }
+
+            const humVal = parseFloat(data.humidity_pct);
+            if (!isNaN(humVal) && humVal > 0) {
+                document.getElementById("humidity").innerText = humVal.toFixed(1) + "%";
+                document.getElementById("humidity").style.color = "#fff";
+            } else {
+                if (window.fallbackHum !== undefined) {
+                    document.getElementById("humidity").innerText = window.fallbackHum.toFixed(1) + "%";
+                    document.getElementById("humidity").style.color = "#cbd5e1";
+                } else {
+                    document.getElementById("humidity").innerText = "Wait...";
+                }
+            }
+
+            // Fetch and Show Real-time AQI (replacing sensor-based logic)
+            const gasEl = document.getElementById("gasStatus");
+            const binLat = currentObj.config?.lat || 12.9738;
+            const binLng = currentObj.config?.lng || 79.1584;
+
+            fetchAQIFromGoogle(window.currentSelectedBin, binLat, binLng).then(aqiValue => {
+                if (aqiValue !== null) {
+                    let aqiText = aqiValue;
+                    if (aqiValue <= 50) {
+                        aqiText += " (Good)";
+                        gasEl.style.color = '#4ade80';
+                        gasEl.style.textShadow = '0 0 15px rgba(74, 222, 128, 0.6)';
+                    } else if (aqiValue <= 100) {
+                        aqiText += " (Moderate)";
+                        gasEl.style.color = '#fbbf24';
+                        gasEl.style.textShadow = '0 0 15px rgba(251, 191, 36, 0.6)';
+                    } else if (aqiValue <= 150) {
+                        aqiText += " (Unhealthy for Sensitive)";
+                        gasEl.style.color = '#f59e0b';
+                        gasEl.style.textShadow = '0 0 15px rgba(245, 158, 11, 0.6)';
+                    } else if (aqiValue <= 200) {
+                        aqiText += " (Unhealthy)";
+                        gasEl.style.color = '#ef4444';
+                        gasEl.style.textShadow = '0 0 15px rgba(239, 68, 68, 0.6)';
+                    } else {
+                        aqiText += " (Hazardous)";
+                        gasEl.style.color = '#991b1b';
+                        gasEl.style.textShadow = '0 0 15px rgba(153, 27, 27, 0.6)';
+                    }
+                    gasEl.innerText = aqiText;
+                } else {
+                    gasEl.innerText = "Error Fetching AQI";
+                    gasEl.style.color = "#ff4d4d";
+                }
+            });
+
+            const binStatusStr = data.bin_status ? String(data.bin_status) : 'N/A';
+            const binStatusEl = document.getElementById("binStatus");
+            binStatusEl.innerText = binStatusStr;
+            const binLower = binStatusStr.toLowerCase();
+            if (binLower.includes('warning') || binLower.includes('full')) {
+                binStatusEl.style.color = '#ffcc00';
+                binStatusEl.style.textShadow = '0 0 15px rgba(255, 204, 0, 0.6)';
+            } else {
+                binStatusEl.style.color = '#fff';
+                binStatusEl.style.textShadow = '0 0 15px rgba(255, 255, 255, 0.3)';
+            }
+
+            document.getElementById("wasteHeight").innerText = (data.waste_height_cm !== undefined && data.waste_height_cm !== null) ? parseFloat(data.waste_height_cm).toFixed(1) + " cm" : "N/A";
+
+            const ledStr = data.led_state ? String(data.led_state) : "OFF";
+            const ledEl = document.getElementById("ledState");
+            const isOn = ledStr.toUpperCase().includes("ON") || ledStr === "true";
+            ledEl.innerText = isOn ? "ON (Red Alert)" : "OFF (Normal)";
+            if (isOn) {
+                ledEl.style.color = "#ef4444";
+                ledEl.style.textShadow = '0 0 15px rgba(239, 68, 68, 0.8)';
+            } else {
+                ledEl.style.color = "#4ade80";
+                ledEl.style.textShadow = '0 0 15px rgba(74, 222, 128, 0.8)';
+            }
+
+            const peltierEl = document.getElementById("peltierState");
+            if (data.peltier_state === true || String(data.peltier_state).toLowerCase() === "true") {
+                peltierEl.innerText = "❄️ COOLING ACTIVE";
+                peltierEl.style.color = "#88ccff";
+                peltierEl.style.textShadow = '0 0 15px rgba(136, 204, 255, 0.8)';
+            } else {
+                peltierEl.innerText = "❄️ COOLING ACTIVE";
+                peltierEl.style.color = "#cbd5e1";
+                peltierEl.style.textShadow = 'none';
+            }
+
+            const now = new Date();
+            document.getElementById("lastUpdated").innerText = now.toLocaleTimeString();
+            const pulse = document.getElementById("syncPulse");
+            pulse.style.background = "#4ade80";
+            pulse.style.boxShadow = "0 0 10px #4ade80";
+            setTimeout(() => {
+                pulse.style.background = "rgba(74, 222, 128, 0.2)";
+                pulse.style.boxShadow = "none";
+            }, 500);
+        }
+
+        document.addEventListener('click', function (event) {
+            const dropdown = document.getElementById('profileDropdown');
+            const btn = document.querySelector('.profile-btn');
+            if (btn && dropdown && !btn.contains(event.target) && !dropdown.contains(event.target)) {
+                dropdown.classList.remove('active');
+            }
+        });
+    </script>
+</body>
+
+</html>

@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html>
+<body>
+  <h1>ESP32 Live Data: <span id="val">Loading...</span></h1>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
+    import { getDatabase, ref, onValue } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-database.js";
+
+    // 1. Your Magic Keys
+    const firebaseConfig = {
+      apiKey: "AIzaSyCbAb1m4bKk6UtWqeUtknDJ8krLKdXJHvk",
+      databaseURL: "https://panchayat-6222f-default-rtdb.asia-southeast1.firebasedatabase.app",
+    };
+
+    // 2. Initialize Firebase
+    const app = initializeApp(firebaseConfig);
+    const db = getDatabase(app);
+
+    // 3. Listen for changes!
+    const dataRef = ref(db, 'sensor_data');
+    onValue(dataRef, (snapshot) => {
+      const data = snapshot.val();
+      document.getElementById("val").innerText = data;
+    });
+  </script>
+</body>
+</html>
